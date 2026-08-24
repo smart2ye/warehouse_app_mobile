@@ -1,71 +1,71 @@
 /**
- * نماذج البيانات الأساسية لتطبيق إدارة المخازن
+ * نماذج البيانات الأساسية لتطبيق إدارة المخازن.
+ * يعتمد التطبيق على الكميات فقط دون أي تسعير.
  */
+
+export interface Category {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 export interface Item {
   id: string;
   name: string;
-  description: string;
-  quantity: number;
-  price: number;
-  supplierId: string;
+  description?: string;
+  categoryId: string;
+  currentQuantity: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export interface Customer {
+export interface Movement {
   id: string;
-  name: string;
-  phone: string;
-  email: string;
-  address: string;
-  city: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface Supplier {
-  id: string;
-  name: string;
-  phone: string;
-  email: string;
-  address: string;
-  city: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface Transaction {
-  id: string;
-  type: 'purchase' | 'sale';
+  type: 'incoming' | 'outgoing' | 'returned';
   itemId: string;
   quantity: number;
-  price: number;
-  customerId?: string;
-  supplierId?: string;
+  notes?: string;
   date: Date;
-  notes: string;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export interface InventoryReport {
+export interface DateRange {
+  startDate: Date;
+  endDate: Date;
+}
+
+export interface InventorySummary {
   totalItems: number;
-  totalValue: number;
-  items: Item[];
-  lowStockItems: Item[];
+  items: Array<{
+    id: string;
+    name: string;
+    category: string;
+    currentQuantity: number;
+  }>;
 }
 
-export interface SalesReport {
-  totalSales: number;
+export interface MovementSummary {
   totalQuantity: number;
-  transactions: Transaction[];
-  topCustomers: Customer[];
+  movements: Array<{
+    date: Date | string;
+    itemName: string;
+    quantity: number;
+    notes?: string;
+    type?: Movement['type'];
+  }>;
 }
 
-export interface PurchaseReport {
-  totalPurchases: number;
-  totalQuantity: number;
-  transactions: Transaction[];
-  topSuppliers: Supplier[];
+export interface MovementHistorySummary {
+  incomingTotal: number;
+  outgoingTotal: number;
+  returnedTotal: number;
+  movements: Movement[];
 }
+
+// التوافق مع أي ملفات قديمة لا تزال في المشروع أثناء التحديث.
+export type Transaction = Movement;
+export type Customer = never;
+export type Supplier = never;

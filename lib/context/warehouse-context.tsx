@@ -1,233 +1,130 @@
 /**
- * Context لإدارة حالة البيانات في التطبيق
+ * حالة التطبيق الموحدة لنظام إدارة المخازن.
  */
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import {
-  Item,
-  Customer,
-  Supplier,
-  Transaction,
-} from '@/lib/types/warehouse';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Category, DateRange, Item, Movement } from '@/lib/types/warehouse';
 import * as WarehouseStorage from '@/lib/storage/warehouse-storage';
 
 interface WarehouseContextType {
-  // العناصر
   items: Item[];
-  loadingItems: boolean;
+  categories: Category[];
+  movements: Movement[];
+  isLoading: boolean;
+  refreshData: () => Promise<void>;
+  addCategory: (category: Omit<Category, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Category>;
+  deleteCategory: (id: string) => Promise<boolean>;
   addItem: (item: Omit<Item, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Item>;
   updateItem: (id: string, updates: Partial<Item>) => Promise<Item | null>;
   deleteItem: (id: string) => Promise<boolean>;
-  
-  // العملاء
-  customers: Customer[];
-  loadingCustomers: boolean;
-  addCustomer: (customer: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Customer>;
-  updateCustomer: (id: string, updates: Partial<Customer>) => Promise<Customer | null>;
-  deleteCustomer: (id: string) => Promise<boolean>;
-  
-  // الموردين
-  suppliers: Supplier[];
-  loadingSuppliers: boolean;
-  addSupplier: (supplier: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Supplier>;
-  updateSupplier: (id: string, updates: Partial<Supplier>) => Promise<Supplier | null>;
-  deleteSupplier: (id: string) => Promise<boolean>;
-  
-  // المعاملات
-  transactions: Transaction[];
-  loadingTransactions: boolean;
-  addTransaction: (transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Transaction>;
-  deleteTransaction: (id: string) => Promise<boolean>;
-  
-  // الإحصائيات
-  inventorySummary: any;
-  salesSummary: any;
-  purchaseSummary: any;
-  refreshData: () => Promise<void>;
+  addMovement: (movement: Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Movement>;
+  deleteMovement: (id: string) => Promise<boolean>;
+  getMovementsByType: (type: Movement['type']) => Promise<Movement[]>;
+  getMovementsByDateRange: (dateRange: DateRange) => Promise<Movement[]>;
+  getInventorySummary: () => Promise<Awaited<ReturnType<typeof WarehouseStorage.getInventorySummary>>>;
+  getIncomingSummary: (dateRange?: DateRange) => Promise<Awaited<ReturnType<typeof WarehouseStorage.getIncomingSummary>>>;
+  getOutgoingSummary: (dateRange?: DateRange) => Promise<Awaited<ReturnType<typeof WarehouseStorage.getOutgoingSummary>>>;
+  getReturnedSummary: (dateRange?: DateRange) => Promise<Awaited<ReturnType<typeof WarehouseStorage.getReturnedSummary>>>;
+  getMovementHistorySummary: (dateRange?: DateRange) => Promise<Awaited<ReturnType<typeof WarehouseStorage.getMovementHistorySummary>>>;
 }
 
 const WarehouseContext = createContext<WarehouseContextType | undefined>(undefined);
 
-export function WarehouseProvider({ children }: { children: ReactNode }) {
+export function WarehouseProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  
-  const [loadingItems, setLoadingItems] = useState(false);
-  const [loadingCustomers, setLoadingCustomers] = useState(false);
-  const [loadingSuppliers, setLoadingSuppliers] = useState(false);
-  const [loadingTransactions, setLoadingTransactions] = useState(false);
-  
-  const [inventorySummary, setInventorySummary] = useState<any>(null);
-  const [salesSummary, setSalesSummary] = useState<any>(null);
-  const [purchaseSummary, setPurchaseSummary] = useState<any>(null);
-
-  // تحميل البيانات عند بدء التطبيق
-  useEffect(() => {
-    refreshData();
-  }, []);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   const refreshData = async () => {
+    setIsLoading(true);
     try {
-      setLoadingItems(true);
-      setLoadingCustomers(true);
-      setLoadingSuppliers(true);
-      setLoadingTransactions(true);
-      
-      const [itemsData, customersData, suppliersData, transactionsData, inventory, sales, purchase] = await Promise.all([
+      const [itemsData, categoriesData, movementsData] = await Promise.all([
         WarehouseStorage.getItems(),
-        WarehouseStorage.getCustomers(),
-        WarehouseStorage.getSuppliers(),
-        WarehouseStorage.getTransactions(),
-        WarehouseStorage.getInventorySummary(),
-        WarehouseStorage.getSalesSummary(),
-        WarehouseStorage.getPurchaseSummary(),
+        WarehouseStorage.getCategories(),
+        WarehouseStorage.getMovements(),
       ]);
-      
       setItems(itemsData);
-      setCustomers(customersData);
-      setSuppliers(suppliersData);
-      setTransactions(transactionsData);
-      setInventorySummary(inventory);
-      setSalesSummary(sales);
-      setPurchaseSummary(purchase);
-    } catch (error) {
-      console.error('Error refreshing data:', error);
+      setCategories(categoriesData);
+      setMovements(movementsData);
     } finally {
-      setLoadingItems(false);
-      setLoadingCustomers(false);
-      setLoadingSuppliers(false);
-      setLoadingTransactions(false);
+      setIsLoading(false);
     }
   };
 
-  const handleAddItem = async (item: Omit<Item, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const newItem = await WarehouseStorage.addItem(item);
-    setItems([...items, newItem]);
-    await refreshData();
-    return newItem;
+  useEffect(() => {
+    void refreshData();
+  }, []);
+
+  const addCategory = async (category: Omit<Category, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const created = await WarehouseStorage.addCategory(category);
+    setCategories(current => [...current, created]);
+    return created;
   };
 
-  const handleUpdateItem = async (id: string, updates: Partial<Item>) => {
+  const deleteCategory = async (id: string) => {
+    const result = await WarehouseStorage.deleteCategory(id);
+    setCategories(current => current.filter(category => category.id !== id));
+    return result;
+  };
+
+  const addItem = async (item: Omit<Item, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const created = await WarehouseStorage.addItem(item);
+    setItems(current => [...current, created]);
+    return created;
+  };
+
+  const updateItem = async (id: string, updates: Partial<Item>) => {
     const updated = await WarehouseStorage.updateItem(id, updates);
-    if (updated) {
-      setItems(items.map(item => item.id === id ? updated : item));
-      await refreshData();
-    }
+    if (updated) setItems(current => current.map(item => item.id === id ? updated : item));
     return updated;
   };
 
-  const handleDeleteItem = async (id: string) => {
-    const success = await WarehouseStorage.deleteItem(id);
-    if (success) {
-      setItems(items.filter(item => item.id !== id));
-      await refreshData();
-    }
-    return success;
+  const deleteItem = async (id: string) => {
+    const result = await WarehouseStorage.deleteItem(id);
+    setItems(current => current.filter(item => item.id !== id));
+    return result;
   };
 
-  const handleAddCustomer = async (customer: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const newCustomer = await WarehouseStorage.addCustomer(customer);
-    setCustomers([...customers, newCustomer]);
-    return newCustomer;
-  };
-
-  const handleUpdateCustomer = async (id: string, updates: Partial<Customer>) => {
-    const updated = await WarehouseStorage.updateCustomer(id, updates);
-    if (updated) {
-      setCustomers(customers.map(c => c.id === id ? updated : c));
-    }
-    return updated;
-  };
-
-  const handleDeleteCustomer = async (id: string) => {
-    const success = await WarehouseStorage.deleteCustomer(id);
-    if (success) {
-      setCustomers(customers.filter(c => c.id !== id));
-    }
-    return success;
-  };
-
-  const handleAddSupplier = async (supplier: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const newSupplier = await WarehouseStorage.addSupplier(supplier);
-    setSuppliers([...suppliers, newSupplier]);
-    return newSupplier;
-  };
-
-  const handleUpdateSupplier = async (id: string, updates: Partial<Supplier>) => {
-    const updated = await WarehouseStorage.updateSupplier(id, updates);
-    if (updated) {
-      setSuppliers(suppliers.map(s => s.id === id ? updated : s));
-    }
-    return updated;
-  };
-
-  const handleDeleteSupplier = async (id: string) => {
-    const success = await WarehouseStorage.deleteSupplier(id);
-    if (success) {
-      setSuppliers(suppliers.filter(s => s.id !== id));
-    }
-    return success;
-  };
-
-  const handleAddTransaction = async (transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const newTransaction = await WarehouseStorage.addTransaction(transaction);
-    setTransactions([...transactions, newTransaction]);
+  const addMovement = async (movement: Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const created = await WarehouseStorage.addMovement(movement);
     await refreshData();
-    return newTransaction;
+    return created;
   };
 
-  const handleDeleteTransaction = async (id: string) => {
-    const success = await WarehouseStorage.deleteTransaction(id);
-    if (success) {
-      setTransactions(transactions.filter(t => t.id !== id));
-      await refreshData();
-    }
-    return success;
+  const deleteMovement = async (id: string) => {
+    const result = await WarehouseStorage.deleteMovement(id);
+    await refreshData();
+    return result;
   };
 
   const value: WarehouseContextType = {
     items,
-    loadingItems,
-    addItem: handleAddItem,
-    updateItem: handleUpdateItem,
-    deleteItem: handleDeleteItem,
-    
-    customers,
-    loadingCustomers,
-    addCustomer: handleAddCustomer,
-    updateCustomer: handleUpdateCustomer,
-    deleteCustomer: handleDeleteCustomer,
-    
-    suppliers,
-    loadingSuppliers,
-    addSupplier: handleAddSupplier,
-    updateSupplier: handleUpdateSupplier,
-    deleteSupplier: handleDeleteSupplier,
-    
-    transactions,
-    loadingTransactions,
-    addTransaction: handleAddTransaction,
-    deleteTransaction: handleDeleteTransaction,
-    
-    inventorySummary,
-    salesSummary,
-    purchaseSummary,
+    categories,
+    movements,
+    isLoading,
     refreshData,
+    addCategory,
+    deleteCategory,
+    addItem,
+    updateItem,
+    deleteItem,
+    addMovement,
+    deleteMovement,
+    getMovementsByType: WarehouseStorage.getMovementsByType,
+    getMovementsByDateRange: WarehouseStorage.getMovementsByDateRange,
+    getInventorySummary: WarehouseStorage.getInventorySummary,
+    getIncomingSummary: WarehouseStorage.getIncomingSummary,
+    getOutgoingSummary: WarehouseStorage.getOutgoingSummary,
+    getReturnedSummary: WarehouseStorage.getReturnedSummary,
+    getMovementHistorySummary: WarehouseStorage.getMovementHistorySummary,
   };
 
-  return (
-    <WarehouseContext.Provider value={value}>
-      {children}
-    </WarehouseContext.Provider>
-  );
+  return <WarehouseContext.Provider value={value}>{children}</WarehouseContext.Provider>;
 }
 
-export function useWarehouse() {
+export function useWarehouse(): WarehouseContextType {
   const context = useContext(WarehouseContext);
-  if (!context) {
-    throw new Error('useWarehouse must be used within WarehouseProvider');
-  }
+  if (!context) throw new Error('useWarehouse must be used within WarehouseProvider');
   return context;
 }

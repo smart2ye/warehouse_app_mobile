@@ -1,0 +1,86 @@
+import { useMemo, useState } from 'react';
+import { Alert, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { ScreenContainer } from '@/components/screen-container';
+import { useWarehouse } from '@/lib/context/warehouse-context';
+
+export default function ItemsScreen() {
+  const router = useRouter();
+  const { items, categories, deleteItem } = useWarehouse();
+  const [search, setSearch] = useState('');
+
+  const filteredItems = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return items;
+    return items.filter(item => item.name.toLowerCase().includes(term));
+  }, [items, search]);
+
+  const confirmDelete = (id: string, name: string) => {
+    Alert.alert('حذف الصنف', `هل تريد حذف «${name}»؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: 'حذف', style: 'destructive', onPress: () => void deleteItem(id) },
+    ]);
+  };
+
+  return (
+    <ScreenContainer className="p-4">
+      <View className="flex-1 gap-4">
+        <View>
+          <Text className="text-2xl font-bold text-foreground">الأصناف</Text>
+          <Text className="text-sm text-muted mt-1">إدارة الأصناف والكميات الحالية دون تسعير</Text>
+        </View>
+
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="البحث باسم الصنف"
+          placeholderTextColor="#687076"
+          className="bg-surface border border-border rounded-xl p-3 text-foreground"
+        />
+
+        <FlatList
+          data={filteredItems}
+          keyExtractor={item => item.id}
+          contentContainerStyle={{ paddingBottom: 16 }}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            const category = categories.find(entry => entry.id === item.categoryId)?.name || 'غير مصنف';
+            return (
+              <View className="bg-surface border border-border rounded-2xl p-4 mb-3">
+                <View className="flex-row justify-between items-start">
+                  <View className="flex-1">
+                    <Text className="text-base font-semibold text-foreground">{item.name}</Text>
+                    <Text className="text-xs text-muted mt-1">الفئة: {category}</Text>
+                    {item.description ? <Text className="text-xs text-muted mt-1">{item.description}</Text> : null}
+                  </View>
+                  <View className="bg-primary/10 rounded-xl px-3 py-2 ml-3">
+                    <Text className="text-xs text-muted">الكمية</Text>
+                    <Text className="text-lg font-bold text-primary text-center">{item.currentQuantity}</Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  onPress={() => confirmDelete(item.id, item.name)}
+                  className="mt-3 border border-error rounded-xl p-2 active:opacity-70"
+                >
+                  <Text className="text-center text-error font-medium">حذف الصنف</Text>
+                </TouchableOpacity>
+              </View>
+            );
+          }}
+          ListEmptyComponent={
+            <View className="items-center py-10">
+              <Text className="text-sm text-muted">{search ? 'لا توجد نتائج مطابقة' : 'لا توجد أصناف بعد'}</Text>
+            </View>
+          }
+        />
+
+        <TouchableOpacity
+          onPress={() => router.push('/(tabs)/add-item')}
+          className="bg-primary rounded-xl p-4 active:opacity-80"
+        >
+          <Text className="text-center text-white font-semibold">إضافة صنف جديد</Text>
+        </TouchableOpacity>
+      </View>
+    </ScreenContainer>
+  );
+}

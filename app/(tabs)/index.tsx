@@ -1,186 +1,102 @@
-import { ScrollView, Text, View, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { ScrollView, Text, View, TouchableOpacity } from 'react-native';
 import { ScreenContainer } from '@/components/screen-container';
-import { useWarehouse } from '@/lib/context/warehouse-context';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useWarehouse } from '@/lib/context/warehouse-context';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const warehouse = useWarehouse();
-  const [refreshing, setRefreshing] = useState(false);
+  const { items, categories, movements, isLoading } = useWarehouse();
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await warehouse.refreshData();
-    setRefreshing(false);
-  };
+  const incomingQuantity = movements
+    .filter(movement => movement.type === 'incoming')
+    .reduce((total, movement) => total + movement.quantity, 0);
+  const outgoingQuantity = movements
+    .filter(movement => movement.type === 'outgoing')
+    .reduce((total, movement) => total + movement.quantity, 0);
+  const returnedQuantity = movements
+    .filter(movement => movement.type === 'returned')
+    .reduce((total, movement) => total + movement.quantity, 0);
+  const stockQuantity = items.reduce((total, item) => total + item.currentQuantity, 0);
 
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('ar-SA', {
-      style: 'currency',
-      currency: 'SAR',
-    }).format(value);
-  };
-
-  const recentTransactions = warehouse.transactions.slice(-3).reverse() as any[];
+  const quickActions = [
+    { title: 'إدارة الأصناف', subtitle: 'إضافة ومراجعة كميات الأصناف', path: '/(tabs)/items' as const },
+    { title: 'تسجيل حركة', subtitle: 'وارد، منصرف أو مرتجع', path: '/(tabs)/add-movement' as const },
+    { title: 'التقارير', subtitle: 'مخزون وحركة مع تصدير PDF', path: '/(tabs)/reports' as const },
+    { title: 'إدارة الفئات', subtitle: 'تنظيم الأصناف حسب الفئات', path: '/(tabs)/categories' as const },
+  ];
 
   return (
     <ScreenContainer className="p-4">
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={undefined}
-      >
-        <View className="gap-6 pb-8">
-          {/* رأس الصفحة */}
-          <View className="gap-2">
+      <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+        <View className="gap-5 pb-8">
+          <View className="gap-1">
             <Text className="text-3xl font-bold text-foreground">إدارة المخازن</Text>
-            <Text className="text-sm text-muted">مرحباً بك في التطبيق</Text>
+            <Text className="text-sm text-muted">وارد، منصرف، مرتجع وتقارير كمية</Text>
           </View>
 
-          {/* بطاقات الملخص */}
-          <View className="gap-4">
-            {/* إجمالي العناصر */}
-            <View className="bg-surface rounded-2xl p-6 border border-border">
-              <View className="gap-2">
-                <Text className="text-sm text-muted font-medium">إجمالي العناصر</Text>
-                <Text className="text-3xl font-bold text-primary">
-                  {warehouse.inventorySummary?.totalItems || 0}
-                </Text>
-              </View>
+          {isLoading ? (
+            <View className="bg-surface rounded-2xl p-5 border border-border">
+              <Text className="text-sm text-muted">جاري تحميل بيانات المخزن...</Text>
             </View>
-
-            {/* قيمة المخزون */}
-            <View className="bg-surface rounded-2xl p-6 border border-border">
-              <View className="gap-2">
-                <Text className="text-sm text-muted font-medium">قيمة المخزون</Text>
-                <Text className="text-2xl font-bold text-success">
-                  {formatCurrency(warehouse.inventorySummary?.totalValue || 0)}
-                </Text>
-              </View>
-            </View>
-
-            {/* المبيعات */}
-            <View className="bg-surface rounded-2xl p-6 border border-border">
-              <View className="gap-2">
-                <Text className="text-sm text-muted font-medium">إجمالي المبيعات</Text>
-                <Text className="text-2xl font-bold text-primary">
-                  {formatCurrency(warehouse.salesSummary?.totalSales || 0)}
-                </Text>
-              </View>
-            </View>
-
-            {/* المشتريات */}
-            <View className="bg-surface rounded-2xl p-6 border border-border">
-              <View className="gap-2">
-                <Text className="text-sm text-muted font-medium">إجمالي المشتريات</Text>
-                <Text className="text-2xl font-bold text-warning">
-                  {formatCurrency(warehouse.purchaseSummary?.totalPurchases || 0)}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* آخر المعاملات */}
-          <View className="gap-3">
-            <View className="flex-row justify-between items-center">
-              <Text className="text-lg font-semibold text-foreground">آخر المعاملات</Text>
-              <TouchableOpacity
-                onPress={() => router.push('/(tabs)/transactions')}
-                className="px-3 py-1"
-              >
-                <Text className="text-sm text-primary font-medium">عرض الكل</Text>
-              </TouchableOpacity>
-            </View>
-
-            {recentTransactions.length > 0 ? (
-              <View className="gap-2">
-                {recentTransactions.map((transaction: any) => (
-                  <View
-                    key={transaction.id}
-                    className="bg-surface rounded-lg p-4 border border-border flex-row justify-between items-center"
-                  >
-                    <View className="flex-1 gap-1">
-                      <Text className="text-sm font-medium text-foreground">
-                        {transaction.type === 'purchase' ? 'شراء' : 'بيع'}
-                      </Text>
-                      <Text className="text-xs text-muted">
-                        {new Date(transaction.date).toLocaleDateString('ar-SA')}
-                      </Text>
-                    </View>
-                    <Text
-                      className={`text-sm font-semibold ${
-                        transaction.type === 'purchase' ? 'text-warning' : 'text-success'
-                      }`}
-                    >
-                      {formatCurrency(transaction.quantity * transaction.price)}
-                    </Text>
+          ) : (
+            <>
+              <View className="gap-3">
+                <Text className="text-lg font-semibold text-foreground">ملخص المخزون</Text>
+                <View className="flex-row gap-3">
+                  <View className="flex-1 bg-primary/10 rounded-2xl p-4 border border-primary/20">
+                    <Text className="text-xs text-muted">عدد الأصناف</Text>
+                    <Text className="text-2xl font-bold text-primary mt-1">{items.length}</Text>
                   </View>
-                ))}
-              </View>
-            ) : (
-              <View className="bg-surface rounded-lg p-6 items-center justify-center border border-border">
-                <Text className="text-sm text-muted">لا توجد معاملات حتى الآن</Text>
-              </View>
-            )}
-          </View>
-
-          {/* عناصر منخفضة المخزون */}
-          {warehouse.inventorySummary?.lowStockItems?.length > 0 && (
-            <View className="gap-3">
-              <View className="flex-row justify-between items-center">
-                <Text className="text-lg font-semibold text-foreground">تنبيهات المخزون</Text>
-              </View>              <View className="gap-2">
-                {warehouse.inventorySummary?.lowStockItems?.slice(0, 3).map((item: any) => (
-                  <View
-                    key={item.id}
-                    className="bg-error/10 rounded-lg p-4 border border-error/30 flex-row justify-between items-center"
-                  >
-                    <View className="flex-1 gap-1">
-                      <Text className="text-sm font-medium text-foreground">{item.name}</Text>
-                      <Text className="text-xs text-muted">الكمية: {item.quantity}</Text>
-                    </View>
-                    <View className="bg-error/20 rounded-full px-3 py-1">
-                      <Text className="text-xs font-semibold text-error">منخفض</Text>
-                    </View>
+                  <View className="flex-1 bg-primary/10 rounded-2xl p-4 border border-primary/20">
+                    <Text className="text-xs text-muted">كمية المخزون</Text>
+                    <Text className="text-2xl font-bold text-primary mt-1">{stockQuantity}</Text>
                   </View>
-                ))}
+                </View>
               </View>
-            </View>
+
+              <View className="gap-3">
+                <Text className="text-lg font-semibold text-foreground">ملخص الحركات</Text>
+                <View className="gap-2">
+                  <View className="bg-blue-500/10 rounded-xl p-3 border border-blue-500/20 flex-row justify-between">
+                    <Text className="text-sm text-foreground">الوارد</Text>
+                    <Text className="text-sm font-bold text-blue-600">{incomingQuantity}</Text>
+                  </View>
+                  <View className="bg-orange-500/10 rounded-xl p-3 border border-orange-500/20 flex-row justify-between">
+                    <Text className="text-sm text-foreground">المنصرف</Text>
+                    <Text className="text-sm font-bold text-orange-600">{outgoingQuantity}</Text>
+                  </View>
+                  <View className="bg-green-500/10 rounded-xl p-3 border border-green-500/20 flex-row justify-between">
+                    <Text className="text-sm text-foreground">المرتجع</Text>
+                    <Text className="text-sm font-bold text-green-600">{returnedQuantity}</Text>
+                  </View>
+                </View>
+              </View>
+            </>
           )}
 
-          {/* أزرار سريعة */}
           <View className="gap-3">
-            <Text className="text-lg font-semibold text-foreground">عمليات سريعة</Text>
-            <View className="gap-2">
+            <Text className="text-lg font-semibold text-foreground">إجراءات سريعة</Text>
+            {quickActions.map(action => (
               <TouchableOpacity
-                onPress={() => router.push('/(tabs)/inventory')}
-                className="bg-primary rounded-lg p-4 active:opacity-80"
+                key={action.title}
+                onPress={() => router.push(action.path)}
+                className="bg-surface border border-border rounded-2xl p-4 active:opacity-80"
               >
-                <Text className="text-center text-white font-semibold">إدارة العناصر</Text>
+                <Text className="text-base font-semibold text-foreground">{action.title}</Text>
+                <Text className="text-xs text-muted mt-1">{action.subtitle}</Text>
               </TouchableOpacity>
+            ))}
+          </View>
 
-              <TouchableOpacity
-                onPress={() => router.push('/(tabs)/add-transaction')}
-                className="bg-success rounded-lg p-4 active:opacity-80"
-              >
-                <Text className="text-center text-white font-semibold">إضافة معاملة</Text>
-              </TouchableOpacity>
+          <View className="bg-surface border border-border rounded-2xl p-4">
+            <Text className="text-xs text-muted">الفئات المسجلة</Text>
+            <Text className="text-xl font-bold text-foreground mt-1">{categories.length}</Text>
+          </View>
 
-              <TouchableOpacity
-                onPress={() => router.push('/(tabs)/customers')}
-                className="bg-warning rounded-lg p-4 active:opacity-80"
-              >
-                <Text className="text-center text-white font-semibold">العملاء</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => router.push('/(tabs)/suppliers')}
-                className="bg-muted rounded-lg p-4 active:opacity-80"
-              >
-                <Text className="text-center text-white font-semibold">الموردين</Text>
-              </TouchableOpacity>
-            </View>
+          <View className="items-center py-4">
+            <Text className="text-xs text-muted">تطوير: عبدالقادر مهدلي</Text>
+            <Text className="text-xs text-muted mt-1">الحلول الذكية للتسويق الرقمي ©2026</Text>
+            <Text className="text-xs text-muted mt-1">فيسبوك: @abdulqader.mahdly | واتساب: +967737254619</Text>
           </View>
         </View>
       </ScrollView>

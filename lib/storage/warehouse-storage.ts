@@ -1,384 +1,229 @@
 /**
- * خدمة إدارة البيانات المحلية باستخدام AsyncStorage
+ * التخزين المحلي لتطبيق إدارة المخازن.
+ * الوارد والمرتجع يزيدان المخزون، والمنصرف ينقصه.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Item, Customer, Supplier, Transaction } from '@/lib/types/warehouse';
+import { Category, DateRange, Item, Movement } from '@/lib/types/warehouse';
 
 const STORAGE_KEYS = {
-  ITEMS: 'warehouse_items',
-  CUSTOMERS: 'warehouse_customers',
-  SUPPLIERS: 'warehouse_suppliers',
-  TRANSACTIONS: 'warehouse_transactions',
-};
+  ITEMS: 'warehouse_items_v2',
+  CATEGORIES: 'warehouse_categories_v2',
+  MOVEMENTS: 'warehouse_movements_v2',
+} as const;
 
-// ============= العناصر (Items) =============
+const createId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-export async function getItems(): Promise<Item[]> {
+function parseList<T>(value: string | null): T[] {
+  if (!value) return [];
   try {
-    const data = await AsyncStorage.getItem(STORAGE_KEYS.ITEMS);
-    return data ? JSON.parse(data) : [];
-  } catch (error) {
-    console.error('Error getting items:', error);
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
     return [];
   }
+}
+
+function isWithinRange(value: Date | string, dateRange?: DateRange): boolean {
+  if (!dateRange) return true;
+  const date = new Date(value).getTime();
+  return date >= dateRange.startDate.getTime() && date <= dateRange.endDate.getTime();
+}
+
+export async function getCategories(): Promise<Category[]> {
+  return parseList<Category>(await AsyncStorage.getItem(STORAGE_KEYS.CATEGORIES));
+}
+
+export async function addCategory(
+  category: Omit<Category, 'id' | 'createdAt' | 'updatedAt'>,
+): Promise<Category> {
+  const categories = await getCategories();
+  const now = new Date();
+  const newCategory: Category = { ...category, id: createId(), createdAt: now, updatedAt: now };
+  await AsyncStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify([...categories, newCategory]));
+  return newCategory;
+}
+
+export async function deleteCategory(id: string): Promise<boolean> {
+  const categories = await getCategories();
+  await AsyncStorage.setItem(
+    STORAGE_KEYS.CATEGORIES,
+    JSON.stringify(categories.filter(category => category.id !== id)),
+  );
+  return true;
+}
+
+export async function getItems(): Promise<Item[]> {
+  return parseList<Item>(await AsyncStorage.getItem(STORAGE_KEYS.ITEMS));
 }
 
 export async function addItem(item: Omit<Item, 'id' | 'createdAt' | 'updatedAt'>): Promise<Item> {
-  try {
-    const items = await getItems();
-    const newItem: Item = {
-      ...item,
-      id: Date.now().toString(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    items.push(newItem);
-    await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
-    return newItem;
-  } catch (error) {
-    console.error('Error adding item:', error);
-    throw error;
+  if (!item.name.trim()) throw new Error('اسم الصنف مطلوب');
+  if (!Number.isFinite(item.currentQuantity) || item.currentQuantity < 0) {
+    throw new Error('الكمية الأولية غير صحيحة');
   }
+
+  const items = await getItems();
+  const now = new Date();
+  const newItem: Item = { ...item, id: createId(), createdAt: now, updatedAt: now };
+  await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify([...items, newItem]));
+  return newItem;
 }
 
 export async function updateItem(id: string, updates: Partial<Item>): Promise<Item | null> {
-  try {
-    const items = await getItems();
-    const index = items.findIndex(item => item.id === id);
-    if (index === -1) return null;
-    
-    items[index] = {
-      ...items[index],
-      ...updates,
-      updatedAt: new Date(),
-    };
-    await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
-    return items[index];
-  } catch (error) {
-    console.error('Error updating item:', error);
-    throw error;
+  const items = await getItems();
+  const index = items.findIndex(item => item.id === id);
+  if (index < 0) return null;
+
+  const nextItem = { ...items[index], ...updates, updatedAt: new Date() };
+  if (nextItem.currentQuantity < 0 || !Number.isFinite(nextItem.currentQuantity)) {
+    throw new Error('الكمية غير صحيحة');
   }
+  items[index] = nextItem;
+  await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
+  return nextItem;
 }
 
 export async function deleteItem(id: string): Promise<boolean> {
-  try {
-    const items = await getItems();
-    const filtered = items.filter(item => item.id !== id);
-    await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(filtered));
-    return true;
-  } catch (error) {
-    console.error('Error deleting item:', error);
-    throw error;
-  }
+  const items = await getItems();
+  await AsyncStorage.setItem(
+    STORAGE_KEYS.ITEMS,
+    JSON.stringify(items.filter(item => item.id !== id)),
+  );
+  return true;
 }
 
-export async function getItemById(id: string): Promise<Item | null> {
-  try {
-    const items = await getItems();
-    return items.find(item => item.id === id) || null;
-  } catch (error) {
-    console.error('Error getting item:', error);
-    return null;
-  }
+export async function getMovements(): Promise<Movement[]> {
+  return parseList<Movement>(await AsyncStorage.getItem(STORAGE_KEYS.MOVEMENTS));
 }
 
-// ============= العملاء (Customers) =============
-
-export async function getCustomers(): Promise<Customer[]> {
-  try {
-    const data = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOMERS);
-    return data ? JSON.parse(data) : [];
-  } catch (error) {
-    console.error('Error getting customers:', error);
-    return [];
-  }
+function quantityDelta(type: Movement['type'], quantity: number): number {
+  return type === 'outgoing' ? -quantity : quantity;
 }
 
-export async function addCustomer(customer: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>): Promise<Customer> {
-  try {
-    const customers = await getCustomers();
-    const newCustomer: Customer = {
-      ...customer,
-      id: Date.now().toString(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    customers.push(newCustomer);
-    await AsyncStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(customers));
-    return newCustomer;
-  } catch (error) {
-    console.error('Error adding customer:', error);
-    throw error;
+export async function addMovement(
+  movement: Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>,
+): Promise<Movement> {
+  if (!Number.isFinite(movement.quantity) || movement.quantity <= 0) {
+    throw new Error('كمية الحركة يجب أن تكون أكبر من صفر');
   }
+
+  const items = await getItems();
+  const itemIndex = items.findIndex(item => item.id === movement.itemId);
+  if (itemIndex < 0) throw new Error('الصنف غير موجود');
+
+  const item = items[itemIndex];
+  const nextQuantity = item.currentQuantity + quantityDelta(movement.type, movement.quantity);
+  if (nextQuantity < 0) {
+    throw new Error('لا يمكن صرف كمية أكبر من المخزون الحالي');
+  }
+
+  const now = new Date();
+  const newMovement: Movement = { ...movement, id: createId(), createdAt: now, updatedAt: now };
+  const movements = await getMovements();
+  items[itemIndex] = { ...item, currentQuantity: nextQuantity, updatedAt: now };
+
+  await AsyncStorage.setItem(STORAGE_KEYS.MOVEMENTS, JSON.stringify([...movements, newMovement]));
+  await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
+  return newMovement;
 }
 
-export async function updateCustomer(id: string, updates: Partial<Customer>): Promise<Customer | null> {
-  try {
-    const customers = await getCustomers();
-    const index = customers.findIndex(c => c.id === id);
-    if (index === -1) return null;
-    
-    customers[index] = {
-      ...customers[index],
-      ...updates,
-      updatedAt: new Date(),
-    };
-    await AsyncStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(customers));
-    return customers[index];
-  } catch (error) {
-    console.error('Error updating customer:', error);
-    throw error;
+export async function deleteMovement(id: string): Promise<boolean> {
+  const movements = await getMovements();
+  const movement = movements.find(entry => entry.id === id);
+  if (!movement) return false;
+
+  const items = await getItems();
+  const itemIndex = items.findIndex(item => item.id === movement.itemId);
+  if (itemIndex >= 0) {
+    const item = items[itemIndex];
+    const nextQuantity = item.currentQuantity - quantityDelta(movement.type, movement.quantity);
+    if (nextQuantity < 0) throw new Error('لا يمكن عكس الحركة لأن الكمية الناتجة سالبة');
+    items[itemIndex] = { ...item, currentQuantity: nextQuantity, updatedAt: new Date() };
+    await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
   }
+
+  await AsyncStorage.setItem(
+    STORAGE_KEYS.MOVEMENTS,
+    JSON.stringify(movements.filter(entry => entry.id !== id)),
+  );
+  return true;
 }
 
-export async function deleteCustomer(id: string): Promise<boolean> {
-  try {
-    const customers = await getCustomers();
-    const filtered = customers.filter(c => c.id !== id);
-    await AsyncStorage.setItem(STORAGE_KEYS.CUSTOMERS, JSON.stringify(filtered));
-    return true;
-  } catch (error) {
-    console.error('Error deleting customer:', error);
-    throw error;
-  }
+export async function getMovementsByType(type: Movement['type']): Promise<Movement[]> {
+  return (await getMovements()).filter(movement => movement.type === type);
 }
 
-export async function getCustomerById(id: string): Promise<Customer | null> {
-  try {
-    const customers = await getCustomers();
-    return customers.find(c => c.id === id) || null;
-  } catch (error) {
-    console.error('Error getting customer:', error);
-    return null;
-  }
+export async function getMovementsByDateRange(dateRange: DateRange): Promise<Movement[]> {
+  return (await getMovements()).filter(movement => isWithinRange(movement.date, dateRange));
 }
 
-// ============= الموردين (Suppliers) =============
-
-export async function getSuppliers(): Promise<Supplier[]> {
-  try {
-    const data = await AsyncStorage.getItem(STORAGE_KEYS.SUPPLIERS);
-    return data ? JSON.parse(data) : [];
-  } catch (error) {
-    console.error('Error getting suppliers:', error);
-    return [];
-  }
+function filterMovements(movements: Movement[], dateRange?: DateRange): Movement[] {
+  return movements.filter(movement => isWithinRange(movement.date, dateRange));
 }
 
-export async function addSupplier(supplier: Omit<Supplier, 'id' | 'createdAt' | 'updatedAt'>): Promise<Supplier> {
-  try {
-    const suppliers = await getSuppliers();
-    const newSupplier: Supplier = {
-      ...supplier,
-      id: Date.now().toString(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    suppliers.push(newSupplier);
-    await AsyncStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(suppliers));
-    return newSupplier;
-  } catch (error) {
-    console.error('Error adding supplier:', error);
-    throw error;
-  }
+function movementRows(movements: Movement[], items: Item[]) {
+  return movements.map(movement => ({
+    date: movement.date,
+    itemName: items.find(item => item.id === movement.itemId)?.name || 'عنصر محذوف',
+    quantity: movement.quantity,
+    notes: movement.notes,
+    type: movement.type,
+  }));
 }
-
-export async function updateSupplier(id: string, updates: Partial<Supplier>): Promise<Supplier | null> {
-  try {
-    const suppliers = await getSuppliers();
-    const index = suppliers.findIndex(s => s.id === id);
-    if (index === -1) return null;
-    
-    suppliers[index] = {
-      ...suppliers[index],
-      ...updates,
-      updatedAt: new Date(),
-    };
-    await AsyncStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(suppliers));
-    return suppliers[index];
-  } catch (error) {
-    console.error('Error updating supplier:', error);
-    throw error;
-  }
-}
-
-export async function deleteSupplier(id: string): Promise<boolean> {
-  try {
-    const suppliers = await getSuppliers();
-    const filtered = suppliers.filter(s => s.id !== id);
-    await AsyncStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(filtered));
-    return true;
-  } catch (error) {
-    console.error('Error deleting supplier:', error);
-    throw error;
-  }
-}
-
-export async function getSupplierById(id: string): Promise<Supplier | null> {
-  try {
-    const suppliers = await getSuppliers();
-    return suppliers.find(s => s.id === id) || null;
-  } catch (error) {
-    console.error('Error getting supplier:', error);
-    return null;
-  }
-}
-
-// ============= المعاملات (Transactions) =============
-
-export async function getTransactions(): Promise<Transaction[]> {
-  try {
-    const data = await AsyncStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-    return data ? JSON.parse(data) : [];
-  } catch (error) {
-    console.error('Error getting transactions:', error);
-    return [];
-  }
-}
-
-export async function addTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Promise<Transaction> {
-  try {
-    const transactions = await getTransactions();
-    const newTransaction: Transaction = {
-      ...transaction,
-      id: Date.now().toString(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    transactions.push(newTransaction);
-    await AsyncStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
-    
-    // تحديث كمية العنصر
-    if (transaction.type === 'purchase') {
-      await updateItem(transaction.itemId, {
-        quantity: (await getItemById(transaction.itemId))?.quantity || 0 + transaction.quantity,
-      });
-    } else if (transaction.type === 'sale') {
-      const item = await getItemById(transaction.itemId);
-      if (item) {
-        await updateItem(transaction.itemId, {
-          quantity: Math.max(0, item.quantity - transaction.quantity),
-        });
-      }
-    }
-    
-    return newTransaction;
-  } catch (error) {
-    console.error('Error adding transaction:', error);
-    throw error;
-  }
-}
-
-export async function deleteTransaction(id: string): Promise<boolean> {
-  try {
-    const transactions = await getTransactions();
-    const transaction = transactions.find(t => t.id === id);
-    
-    if (transaction) {
-      // عكس تأثير المعاملة على المخزون
-      if (transaction.type === 'purchase') {
-        const item = await getItemById(transaction.itemId);
-        if (item) {
-          await updateItem(transaction.itemId, {
-            quantity: Math.max(0, item.quantity - transaction.quantity),
-          });
-        }
-      } else if (transaction.type === 'sale') {
-        const item = await getItemById(transaction.itemId);
-        if (item) {
-          await updateItem(transaction.itemId, {
-            quantity: item.quantity + transaction.quantity,
-          });
-        }
-      }
-    }
-    
-    const filtered = transactions.filter(t => t.id !== id);
-    await AsyncStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(filtered));
-    return true;
-  } catch (error) {
-    console.error('Error deleting transaction:', error);
-    throw error;
-  }
-}
-
-export async function getTransactionById(id: string): Promise<Transaction | null> {
-  try {
-    const transactions = await getTransactions();
-    return transactions.find(t => t.id === id) || null;
-  } catch (error) {
-    console.error('Error getting transaction:', error);
-    return null;
-  }
-}
-
-// ============= الإحصائيات =============
 
 export async function getInventorySummary() {
-  try {
-    const items = await getItems();
-    const totalItems = items.length;
-    const totalValue = items.reduce((sum, item) => sum + (item.quantity * item.price), 0);
-    const lowStockItems = items.filter(item => item.quantity < 10);
-    
-    return {
-      totalItems,
-      totalValue,
-      lowStockItems,
-      items,
-    };
-  } catch (error) {
-    console.error('Error getting inventory summary:', error);
-    return {
-      totalItems: 0,
-      totalValue: 0,
-      lowStockItems: [],
-      items: [],
-    };
-  }
+  const [items, categories] = await Promise.all([getItems(), getCategories()]);
+  return {
+    totalItems: items.length,
+    items: items.map(item => ({
+      id: item.id,
+      name: item.name,
+      category: categories.find(category => category.id === item.categoryId)?.name || 'غير محدد',
+      currentQuantity: item.currentQuantity,
+    })),
+  };
 }
 
-export async function getSalesSummary() {
-  try {
-    const transactions = await getTransactions();
-    const sales = transactions.filter(t => t.type === 'sale');
-    const totalSales = sales.reduce((sum, t) => sum + (t.quantity * t.price), 0);
-    const totalQuantity = sales.reduce((sum, t) => sum + t.quantity, 0);
-    
-    return {
-      totalSales,
-      totalQuantity,
-      transactions: sales,
-    };
-  } catch (error) {
-    console.error('Error getting sales summary:', error);
-    return {
-      totalSales: 0,
-      totalQuantity: 0,
-      transactions: [],
-    };
-  }
+export async function getIncomingSummary(dateRange?: DateRange) {
+  const [movements, items] = await Promise.all([getMovementsByType('incoming'), getItems()]);
+  const filtered = filterMovements(movements, dateRange);
+  return {
+    totalQuantity: filtered.reduce((sum, movement) => sum + movement.quantity, 0),
+    movements: movementRows(filtered, items),
+  };
 }
 
-export async function getPurchaseSummary() {
-  try {
-    const transactions = await getTransactions();
-    const purchases = transactions.filter(t => t.type === 'purchase');
-    const totalPurchases = purchases.reduce((sum, t) => sum + (t.quantity * t.price), 0);
-    const totalQuantity = purchases.reduce((sum, t) => sum + t.quantity, 0);
-    
-    return {
-      totalPurchases,
-      totalQuantity,
-      transactions: purchases,
-    };
-  } catch (error) {
-    console.error('Error getting purchase summary:', error);
-    return {
-      totalPurchases: 0,
-      totalQuantity: 0,
-      transactions: [],
-    };
-  }
+export async function getOutgoingSummary(dateRange?: DateRange) {
+  const [movements, items] = await Promise.all([getMovementsByType('outgoing'), getItems()]);
+  const filtered = filterMovements(movements, dateRange);
+  return {
+    totalQuantity: filtered.reduce((sum, movement) => sum + movement.quantity, 0),
+    movements: movementRows(filtered, items),
+  };
+}
+
+export async function getReturnedSummary(dateRange?: DateRange) {
+  const [movements, items] = await Promise.all([getMovementsByType('returned'), getItems()]);
+  const filtered = filterMovements(movements, dateRange);
+  return {
+    totalQuantity: filtered.reduce((sum, movement) => sum + movement.quantity, 0),
+    movements: movementRows(filtered, items),
+  };
+}
+
+export async function getMovementHistorySummary(dateRange?: DateRange) {
+  const movements = filterMovements(await getMovements(), dateRange);
+  return {
+    incomingTotal: movements
+      .filter(movement => movement.type === 'incoming')
+      .reduce((sum, movement) => sum + movement.quantity, 0),
+    outgoingTotal: movements
+      .filter(movement => movement.type === 'outgoing')
+      .reduce((sum, movement) => sum + movement.quantity, 0),
+    returnedTotal: movements
+      .filter(movement => movement.type === 'returned')
+      .reduce((sum, movement) => sum + movement.quantity, 0),
+    movements,
+  };
 }
