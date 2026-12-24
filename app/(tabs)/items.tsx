@@ -15,10 +15,18 @@ export default function ItemsScreen() {
     return items.filter(item => item.name.toLowerCase().includes(term));
   }, [items, search]);
 
+  const removeItem = async (id: string) => {
+    try {
+      await deleteItem(id);
+    } catch (error) {
+      Alert.alert('تعذر حذف الصنف', error instanceof Error ? error.message : 'حدث خطأ غير متوقع.');
+    }
+  };
+
   const confirmDelete = (id: string, name: string) => {
     Alert.alert('حذف الصنف', `هل تريد حذف «${name}»؟`, [
       { text: 'إلغاء', style: 'cancel' },
-      { text: 'حذف', style: 'destructive', onPress: () => void deleteItem(id) },
+      { text: 'حذف', style: 'destructive', onPress: () => void removeItem(id) },
     ]);
   };
 
