@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Alert, FlatList, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ScreenContainer } from '@/components/screen-container';
@@ -20,6 +21,10 @@ export default function AddMovementScreen() {
   const [type, setType] = useState<Movement['type']>('incoming');
   const [lines, setLines] = useState<MovementLine[]>([newLine()]);
   const [notes, setNotes] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [movementDate, setMovementDate] = useState(new Date());
+  const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [activeLineKey, setActiveLineKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -62,11 +67,17 @@ export default function AddMovementScreen() {
         itemId: line.itemId,
         quantity: Number(line.quantity),
         notes: notes.trim(),
-        date: new Date(),
+        customerName: customerName.trim(),
+        invoiceNumber: invoiceNumber.trim(),
+        date: movementDate,
       })));
       setType('incoming');
       setLines([newLine()]);
       setNotes('');
+      setCustomerName('');
+      setInvoiceNumber('');
+      setMovementDate(new Date());
+      setDatePickerVisible(false);
       setPickerVisible(false);
       Alert.alert('تم الحفظ', 'تم تسجيل العملية بنجاح لعدد ' + lines.length + ' من الأصناف وتحديث المخزون.', [
         { text: 'حسناً', onPress: () => router.back() },
@@ -95,6 +106,25 @@ export default function AddMovementScreen() {
                   <Text className={'text-center font-semibold ' + (type === option.type ? 'text-white' : 'text-foreground')}>{option.label}</Text>
                 </TouchableOpacity>
               ))}
+            </View>
+          </View>
+
+          <View className="gap-3 rounded-xl border border-border bg-surface p-3">
+            <Text className="text-sm font-semibold text-foreground">بيانات العملية المشتركة</Text>
+            <View className="gap-2">
+              <Text className="text-sm font-medium text-foreground">اسم العميل</Text>
+              <TextInput value={customerName} onChangeText={setCustomerName} editable={!saving} placeholder="اسم العميل (اختياري)" placeholderTextColor="#687076" className="rounded-xl border border-border bg-background p-3 text-foreground" />
+            </View>
+            <View className="gap-2">
+              <Text className="text-sm font-medium text-foreground">رقم الفاتورة</Text>
+              <TextInput value={invoiceNumber} onChangeText={setInvoiceNumber} editable={!saving} placeholder="رقم الفاتورة (اختياري)" placeholderTextColor="#687076" className="rounded-xl border border-border bg-background p-3 text-foreground" />
+            </View>
+            <View className="gap-2">
+              <Text className="text-sm font-medium text-foreground">تاريخ الحركة</Text>
+              <TouchableOpacity disabled={saving} onPress={() => setDatePickerVisible(true)} className="rounded-xl border border-border bg-background p-3">
+                <Text className="text-foreground">{movementDate.toLocaleDateString('ar-YE')}</Text>
+                <Text className="text-xs text-primary mt-1">اضغط لاختيار التاريخ من التقويم</Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -146,6 +176,18 @@ export default function AddMovementScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {datePickerVisible ? (
+        <DateTimePicker
+          value={movementDate}
+          mode="date"
+          display="default"
+          onChange={(_, selectedDate) => {
+            setDatePickerVisible(false);
+            if (selectedDate) setMovementDate(selectedDate);
+          }}
+        />
+      ) : null}
 
       <Modal visible={pickerVisible} transparent animationType="slide" onRequestClose={() => setPickerVisible(false)}>
         <View className="flex-1 justify-end bg-black/50">

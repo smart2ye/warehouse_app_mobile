@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { ScreenContainer } from '@/components/screen-container';
 import { useWarehouse } from '@/lib/context/warehouse-context';
 import { useRouter } from 'expo-router';
@@ -20,9 +20,30 @@ function labelForType(type: Movement['type']) {
 
 export default function MovementsScreen() {
   const router = useRouter();
-  const { movements, items, deleteMovement } = useWarehouse();
+  const { movements, deleteMovement, index } = useWarehouse();
   const [filter, setFilter] = useState<'all' | Movement['type']>('all');
-  const filtered = useMemo(() => movements.filter(movement => filter === 'all' || movement.type === filter).slice().reverse(), [movements, filter]);
+  const [search, setSearch] = useState('');
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    return movements
+      .filter(movement => {
+        const matchesType = filter === 'all' || movement.type === filter;
+        const itemName = index.itemsById.get(movement.itemId)?.name ?? '';
+
+        const searchableText = [
+          itemName,
+          movement.customerName ?? '',
+          movement.invoiceNumber ?? '',
+          movement.notes ?? '',
+        ].join(' ').toLowerCase();
+
+        return matchesType && (!term || searchableText.includes(term));
+      })
+      .slice()
+      .reverse();
+  }, [movements, filter, search, index]);
 
   const confirmDelete = (id: string) => {
     Alert.alert('حذف الحركة', 'سيتم عكس أثر الحركة على كمية الصنف.', [
@@ -38,6 +59,14 @@ export default function MovementsScreen() {
           <Text className="text-2xl font-bold text-foreground">الحركات</Text>
           <Text className="text-sm text-muted mt-1">سجل الوارد والمنصرف والمرتجع</Text>
         </View>
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="ابحث بالصنف أو العميل أو رقم الفاتورة أو الملاحظات..."
+          placeholderTextColor="#888888"
+          className="bg-surface border border-border rounded-xl px-4 py-3 text-foreground"
+          textAlign="right"
+        />
         <View className="flex-row gap-2">
           {filters.map(option => (
             <TouchableOpacity key={option.key} onPress={() => setFilter(option.key)} className={`flex-1 rounded-xl p-2 ${filter === option.key ? 'bg-primary' : 'bg-surface border border-border'}`}>
@@ -51,7 +80,7 @@ export default function MovementsScreen() {
           contentContainerStyle={{ paddingBottom: 18 }}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
-            const itemName = items.find(entry => entry.id === item.itemId)?.name || 'عنصر محذوف';
+            const itemName = index.itemsById.get(item.itemId)?.name || 'عنصر محذوف';
             const type = labelForType(item.type);
             return (
               <View className="bg-surface border border-border rounded-2xl p-4 mb-3">
@@ -62,6 +91,18 @@ export default function MovementsScreen() {
                     <Text className="text-xs text-muted mt-1">{new Date(item.date).toLocaleDateString('ar-SA')}</Text>
                   </View>
                 </View>
+                {item.customerName ? (
+                  <View className="flex-row justify-between mt-3">
+                    <Text className="text-sm text-muted">العميل</Text>
+                    <Text className="text-sm font-semibold text-foreground">{item.customerName}</Text>
+                  </View>
+                ) : null}
+                {item.invoiceNumber ? (
+                  <View className="flex-row justify-between mt-2">
+                    <Text className="text-sm text-muted">رقم الفاتورة</Text>
+                    <Text className="text-sm font-semibold text-foreground">{item.invoiceNumber}</Text>
+                  </View>
+                ) : null}
                 <View className="flex-row justify-between mt-3">
                   <Text className="text-sm text-muted">الكمية</Text>
                   <Text className="text-sm font-bold text-foreground">{item.quantity}</Text>

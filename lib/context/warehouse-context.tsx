@@ -2,14 +2,17 @@
  * حالة التطبيق الموحدة لنظام إدارة المخازن.
  */
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Category, DateRange, Item, Movement } from '@/lib/types/warehouse';
 import * as WarehouseStorage from '@/lib/storage/warehouse-storage';
+import { buildWarehouseIndex } from '@/lib/storage/warehouse-index';
+import { WarehouseIndex } from '@/lib/storage/warehouse-index';
 
 interface WarehouseContextType {
   items: Item[];
   categories: Category[];
   movements: Movement[];
+  index: WarehouseIndex;
   isLoading: boolean;
   refreshData: () => Promise<void>;
   addCategory: (category: Omit<Category, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Category>;
@@ -36,6 +39,11 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const index = useMemo(
+    () => buildWarehouseIndex(items, categories, movements),
+    [items, categories, movements],
+  );
 
   const refreshData = async () => {
     setIsLoading(true);
@@ -109,6 +117,7 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
     items,
     categories,
     movements,
+    index,
     isLoading,
     refreshData,
     addCategory,

@@ -28,6 +28,8 @@ export interface Movement {
   quantity: number;
   /** Shared identifier for movements saved together in one operation. */
   transactionId?: string;
+  customerName?: string;
+  invoiceNumber?: string;
   notes?: string;
   date: Date;
   createdAt: Date;
