@@ -64,7 +64,7 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCategory = async (id: string) => {
     const result = await WarehouseStorage.deleteCategory(id);
-    setCategories(current => current.filter(category => category.id !== id));
+    if (result) setCategories(current => current.filter(category => category.id !== id));
     return result;
   };
 
@@ -82,7 +82,7 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
 
   const deleteItem = async (id: string) => {
     const result = await WarehouseStorage.deleteItem(id);
-    setItems(current => current.filter(item => item.id !== id));
+    if (result) setItems(current => current.filter(item => item.id !== id));
     return result;
   };
 

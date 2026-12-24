@@ -16,6 +16,8 @@ import {
   addItem,
   addMovement,
   deleteMovement,
+  deleteCategory,
+  deleteItem,
   getIncomingSummary,
   getInventorySummary,
   getItems,
@@ -79,6 +81,35 @@ describe('warehouse storage', () => {
     expect((await getItems())[0].currentQuantity).toBe(9);
     await deleteMovement(movement.id);
     expect((await getItems())[0].currentQuantity).toBe(3);
+  });
+
+
+  it('prevents deleting a category that still has items', async () => {
+    const category = await addCategory({ name: 'مرتبطة', description: '' });
+    await addItem({ name: 'صنف مرتبط', description: '', categoryId: category.id, currentQuantity: 1 });
+
+    await expect(deleteCategory(category.id)).rejects.toThrow('أصناف مرتبطة');
+  });
+
+  it('prevents deleting an item that has movement history', async () => {
+    const category = await addCategory({ name: 'حركات', description: '' });
+    const item = await addItem({ name: 'صنف بحركات', description: '', categoryId: category.id, currentQuantity: 2 });
+    await addMovement({ type: 'incoming', itemId: item.id, quantity: 1, notes: '', date: new Date() });
+
+    await expect(deleteItem(item.id)).rejects.toThrow('حركات مسجلة');
+  });
+
+  it('rejects fractional movement quantities', async () => {
+    const category = await addCategory({ name: 'كمية', description: '' });
+    const item = await addItem({ name: 'صنف', description: '', categoryId: category.id, currentQuantity: 2 });
+
+    await expect(addMovement({
+      type: 'incoming',
+      itemId: item.id,
+      quantity: 1.5,
+      notes: '',
+      date: new Date(),
+    })).rejects.toThrow('أكبر من صفر');
   });
 
   it('filters incoming report by the requested date range', async () => {

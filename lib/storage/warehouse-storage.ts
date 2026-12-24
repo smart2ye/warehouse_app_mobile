@@ -45,7 +45,11 @@ export async function addCategory(
 }
 
 export async function deleteCategory(id: string): Promise<boolean> {
-  const categories = await getCategories();
+  const [categories, items] = await Promise.all([getCategories(), getItems()]);
+  if (!categories.some(category => category.id === id)) return false;
+  if (items.some(item => item.categoryId === id)) {
+    throw new Error('لا يمكن حذف الفئة لوجود أصناف مرتبطة بها');
+  }
   await AsyncStorage.setItem(
     STORAGE_KEYS.CATEGORIES,
     JSON.stringify(categories.filter(category => category.id !== id)),
@@ -85,7 +89,11 @@ export async function updateItem(id: string, updates: Partial<Item>): Promise<It
 }
 
 export async function deleteItem(id: string): Promise<boolean> {
-  const items = await getItems();
+  const [items, movements] = await Promise.all([getItems(), getMovements()]);
+  if (!items.some(item => item.id === id)) return false;
+  if (movements.some(movement => movement.itemId === id)) {
+    throw new Error('لا يمكن حذف الصنف لوجود حركات مسجلة عليه');
+  }
   await AsyncStorage.setItem(
     STORAGE_KEYS.ITEMS,
     JSON.stringify(items.filter(item => item.id !== id)),
@@ -104,7 +112,7 @@ function quantityDelta(type: Movement['type'], quantity: number): number {
 export async function addMovement(
   movement: Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>,
 ): Promise<Movement> {
-  if (!Number.isFinite(movement.quantity) || movement.quantity <= 0) {
+  if (!Number.isInteger(movement.quantity) || movement.quantity <= 0) {
     throw new Error('كمية الحركة يجب أن تكون أكبر من صفر');
   }
 
