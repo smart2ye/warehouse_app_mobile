@@ -58,11 +58,7 @@ async function startServer() {
       }
 
       if (!allowed) {
-        if (req.method === "OPTIONS") {
-          res.sendStatus(403);
-          return;
-        }
-        next();
+        res.status(403).json({ error: "Origin not allowed" });
         return;
       }
 
