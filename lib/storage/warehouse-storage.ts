@@ -127,7 +127,7 @@ export async function addMovements(entries: NewMovement[]): Promise<Movement[]> 
     if (!found) throw new Error('أحد الأصناف المختارة لم يعد موجوداً');
     const current = updates.get(entry.itemId) ?? found.item;
     const nextQuantity = current.currentQuantity + quantityDelta(entry.type, entry.quantity);
-    if (nextQuantity < 0) throw new Error('المخزون غير كافٍ للصنف: ' + found.item.name + ' (المتاح: ' + current.currentQuantity + ')');
+    if (nextQuantity < 0) throw new Error('الكمية المطلوبة أكبر من المخزون للصنف: ' + found.item.name + ' (المتاح: ' + current.currentQuantity + ')');
     updates.set(entry.itemId, { ...current, currentQuantity: nextQuantity });
   }
   const now = new Date();
