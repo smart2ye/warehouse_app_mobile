@@ -18,6 +18,7 @@ interface WarehouseContextType {
   updateItem: (id: string, updates: Partial<Item>) => Promise<Item | null>;
   deleteItem: (id: string) => Promise<boolean>;
   addMovement: (movement: Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Movement>;
+  addMovements: (movements: Array<Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>>) => Promise<Movement[]>;
   deleteMovement: (id: string) => Promise<boolean>;
   getMovementsByType: (type: Movement['type']) => Promise<Movement[]>;
   getMovementsByDateRange: (dateRange: DateRange) => Promise<Movement[]>;
@@ -92,6 +93,12 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
     return created;
   };
 
+  const addMovements = async (movements: Array<Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>>) => {
+    const created = await WarehouseStorage.addMovements(movements);
+    await refreshData();
+    return created;
+  };
+
   const deleteMovement = async (id: string) => {
     const result = await WarehouseStorage.deleteMovement(id);
     await refreshData();
@@ -110,6 +117,7 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
     updateItem,
     deleteItem,
     addMovement,
+    addMovements,
     deleteMovement,
     getMovementsByType: WarehouseStorage.getMovementsByType,
     getMovementsByDateRange: WarehouseStorage.getMovementsByDateRange,
