@@ -11,6 +11,14 @@ export default function CategoriesScreen() {
   const [saving, setSaving] = useState(false);
   const filtered = useMemo(() => categories.filter(category => category.name.toLowerCase().includes(search.trim().toLowerCase())), [categories, search]);
 
+  const removeCategory = async (id: string) => {
+    try {
+      await deleteCategory(id);
+    } catch (error) {
+      Alert.alert('تعذر حذف الفئة', error instanceof Error ? error.message : 'حدث خطأ غير متوقع.');
+    }
+  };
+
   const save = async () => {
     if (!name.trim()) return Alert.alert('بيانات ناقصة', 'أدخل اسم الفئة.');
     setSaving(true);
@@ -54,7 +62,7 @@ export default function CategoriesScreen() {
                   <Text className="text-xs text-muted mt-1">{count} صنف</Text>
                   {item.description ? <Text className="text-xs text-muted mt-1">{item.description}</Text> : null}
                 </View>
-                <TouchableOpacity onPress={() => Alert.alert('حذف الفئة', 'هل تريد حذف هذه الفئة؟', [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => void deleteCategory(item.id) }])} className="border border-error rounded-lg px-3 py-2 ml-3 active:opacity-70">
+                <TouchableOpacity onPress={() => Alert.alert('حذف الفئة', 'هل تريد حذف هذه الفئة؟', [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => void removeCategory(item.id) }])} className="border border-error rounded-lg px-3 py-2 ml-3 active:opacity-70">
                   <Text className="text-error text-xs font-semibold">حذف</Text>
                 </TouchableOpacity>
               </View>
