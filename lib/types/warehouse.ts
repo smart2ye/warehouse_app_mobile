@@ -26,6 +26,8 @@ export interface Movement {
   type: 'incoming' | 'outgoing' | 'returned';
   itemId: string;
   quantity: number;
+  /** Shared identifier for movements saved together in one operation. */
+  transactionId?: string;
   notes?: string;
   date: Date;
   createdAt: Date;
