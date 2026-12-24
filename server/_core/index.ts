@@ -30,20 +30,52 @@ async function startServer() {
   const app = express();
   const server = createServer(app);
 
-  // Enable CORS for all routes - reflect the request origin to support credentials
+  // Cross-origin access is restricted to explicitly configured origins.
+  // In development, localhost origins remain available for the Expo web preview.
+  const allowedOrigins = new Set(
+    (process.env.CORS_ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean),
+  );
+
   app.use((req, res, next) => {
     const origin = req.headers.origin;
+    res.vary("Origin");
+
     if (origin) {
+      let allowed = allowedOrigins.has(origin);
+
+      if (!allowed && process.env.NODE_ENV !== "production") {
+        try {
+          const parsed = new URL(origin);
+          allowed =
+            (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+            (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+        } catch {
+          allowed = false;
+        }
+      }
+
+      if (!allowed) {
+        if (req.method === "OPTIONS") {
+          res.sendStatus(403);
+          return;
+        }
+        next();
+        return;
+      }
+
       res.header("Access-Control-Allow-Origin", origin);
+      res.header("Access-Control-Allow-Credentials", "true");
     }
+
     res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     res.header(
       "Access-Control-Allow-Headers",
       "Origin, X-Requested-With, Content-Type, Accept, Authorization",
     );
-    res.header("Access-Control-Allow-Credentials", "true");
 
-    // Handle preflight requests
     if (req.method === "OPTIONS") {
       res.sendStatus(200);
       return;
