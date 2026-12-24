@@ -19,7 +19,7 @@ const env = {
   logoUrl: "",
   scheme: schemeFromBundleId,
   iosBundleId: bundleId,
-  androidPackage: bundleId,
+  androidPackage: "com.smart2ye.warehouse",
 };
 
 const config: ExpoConfig = {
