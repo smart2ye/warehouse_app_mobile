@@ -15,6 +15,10 @@ type IconSymbolName = keyof typeof MAPPING;
  */
 const MAPPING = {
   "house.fill": "home",
+  "shippingbox.fill": "inventory",
+  "arrow.triangle.2.circlepath": "sync",
+  "chart.bar.fill": "bar-chart",
+  "tag.fill": "local-offer",
   "paperplane.fill": "send",
   "chevron.left.forwardslash.chevron.right": "code",
   "chevron.right": "chevron-right",
