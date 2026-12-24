@@ -31,6 +31,11 @@ export default function AddMovementScreen() {
     setSaving(true);
     try {
       await addMovement({ type, itemId, quantity: parsedQuantity, notes: notes.trim(), date: new Date() });
+      setType('incoming');
+      setItemId('');
+      setQuantity('');
+      setNotes('');
+      setPickerVisible(false);
       Alert.alert('تم الحفظ', 'تم تسجيل الحركة وتحديث المخزون.', [{ text: 'حسناً', onPress: () => router.back() }]);
     } catch (error) {
       Alert.alert('تعذر التسجيل', error instanceof Error ? error.message : 'حدث خطأ غير متوقع.');
