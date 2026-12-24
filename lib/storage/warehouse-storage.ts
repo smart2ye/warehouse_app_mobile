@@ -109,33 +109,53 @@ function quantityDelta(type: Movement['type'], quantity: number): number {
   return type === 'outgoing' ? -quantity : quantity;
 }
 
-export async function addMovement(
-  movement: Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>,
-): Promise<Movement> {
-  if (!Number.isInteger(movement.quantity) || movement.quantity <= 0) {
-    throw new Error('كمية الحركة يجب أن تكون أكبر من صفر');
+export type NewMovement = Omit<Movement, 'id' | 'createdAt' | 'updatedAt'>;
+
+export async function addMovements(entries: NewMovement[]): Promise<Movement[]> {
+  if (entries.length === 0) throw new Error('أضف صنفاً واحداً على الأقل');
+  const seenItemIds = new Set<string>();
+  for (const entry of entries) {
+    if (!Number.isInteger(entry.quantity) || entry.quantity <= 0) throw new Error('كمية كل صنف يجب أن تكون عدداً صحيحاً أكبر من صفر');
+    if (seenItemIds.has(entry.itemId)) throw new Error('لا يمكن إضافة الصنف نفسه مرتين في العملية الواحدة');
+    seenItemIds.add(entry.itemId);
   }
-
-  const items = await getItems();
-  const itemIndex = items.findIndex(item => item.id === movement.itemId);
-  if (itemIndex < 0) throw new Error('الصنف غير موجود');
-
-  const item = items[itemIndex];
-  const nextQuantity = item.currentQuantity + quantityDelta(movement.type, movement.quantity);
-  if (nextQuantity < 0) {
-    throw new Error('لا يمكن صرف كمية أكبر من المخزون الحالي');
+  const [items, movements] = await Promise.all([getItems(), getMovements()]);
+  const itemById = new Map(items.map((item, index) => [item.id, { item, index }]));
+  const updates = new Map<string, Item>();
+  for (const entry of entries) {
+    const found = itemById.get(entry.itemId);
+    if (!found) throw new Error('أحد الأصناف المختارة لم يعد موجوداً');
+    const current = updates.get(entry.itemId) ?? found.item;
+    const nextQuantity = current.currentQuantity + quantityDelta(entry.type, entry.quantity);
+    if (nextQuantity < 0) throw new Error('المخزون غير كافٍ للصنف: ' + found.item.name + ' (المتاح: ' + current.currentQuantity + ')');
+    updates.set(entry.itemId, { ...current, currentQuantity: nextQuantity });
   }
-
   const now = new Date();
-  const newMovement: Movement = { ...movement, id: createId(), createdAt: now, updatedAt: now };
-  const movements = await getMovements();
-  items[itemIndex] = { ...item, currentQuantity: nextQuantity, updatedAt: now };
-
-  await AsyncStorage.setItem(STORAGE_KEYS.MOVEMENTS, JSON.stringify([...movements, newMovement]));
-  await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
-  return newMovement;
+  const transactionId = createId();
+  const created = entries.map(entry => ({ ...entry, transactionId, id: createId(), createdAt: now, updatedAt: now }));
+  const nextItems = items.map(item => {
+    const updated = updates.get(item.id);
+    return updated ? { ...updated, updatedAt: now } : item;
+  });
+  const previousMovements = await AsyncStorage.getItem(STORAGE_KEYS.MOVEMENTS);
+  const previousItems = await AsyncStorage.getItem(STORAGE_KEYS.ITEMS);
+  await AsyncStorage.setItem(STORAGE_KEYS.MOVEMENTS, JSON.stringify([...movements, ...created]));
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(nextItems));
+  } catch (error) {
+    if (previousMovements === null) await AsyncStorage.removeItem(STORAGE_KEYS.MOVEMENTS);
+    else await AsyncStorage.setItem(STORAGE_KEYS.MOVEMENTS, previousMovements);
+    if (previousItems === null) await AsyncStorage.removeItem(STORAGE_KEYS.ITEMS);
+    else await AsyncStorage.setItem(STORAGE_KEYS.ITEMS, previousItems);
+    throw error;
+  }
+  return created;
 }
 
+export async function addMovement(movement: NewMovement): Promise<Movement> {
+  const [created] = await addMovements([movement]);
+  return created;
+}
 export async function deleteMovement(id: string): Promise<boolean> {
   const movements = await getMovements();
   const movement = movements.find(entry => entry.id === id);
