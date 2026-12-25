@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   Alert,
   PanResponder,
@@ -12,9 +13,20 @@ import Svg, { Path } from 'react-native-svg';
 
 import { ScreenContainer } from '@/components/screen-container';
 import * as Auth from '@/lib/_core/auth';
+import { logoutLocal } from '@/lib/_core/local-auth';
 import { getUserSettings, saveUserSettings } from '@/lib/storage/warehouse-storage';
 
 export default function ProfileScreen() {
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    try {
+      await logoutLocal();
+      router.replace("/login");
+    } catch {
+      Alert.alert("تعذر تسجيل الخروج", "حاول مرة أخرى.");
+    }
+  };
   const [userId, setUserId] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [path, setPath] = useState('');
@@ -220,6 +232,14 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </>
           )}
+          <TouchableOpacity
+            onPress={() => void handleLogout()}
+            className="rounded-xl border border-border p-4"
+          >
+            <Text className="text-center font-bold text-foreground">
+              تسجيل الخروج
+            </Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </ScreenContainer>
