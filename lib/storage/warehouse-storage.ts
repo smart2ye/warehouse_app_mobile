@@ -4,13 +4,92 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Category, DateRange, Item, Movement } from '@/lib/types/warehouse';
+import {
+  Category,
+  CompanySettings,
+  DateRange,
+  Item,
+  Movement,
+  UserSettings,
+  WarehouseSettings,
+} from '@/lib/types/warehouse';
 
 const STORAGE_KEYS = {
   ITEMS: 'warehouse_items_v2',
   CATEGORIES: 'warehouse_categories_v2',
   MOVEMENTS: 'warehouse_movements_v2',
+
+  SETTINGS: 'warehouse_settings_v1',
 } as const;
+
+const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
+  name: '',
+  logoUri: null,
+  phone: '',
+  email: '',
+  address: '',
+};
+
+const DEFAULT_USER_SETTINGS: UserSettings = {
+  displayName: '',
+  signatureData: null,
+};
+
+export async function getWarehouseSettings(): Promise<WarehouseSettings> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.SETTINGS);
+  if (!raw) return { company: { ...DEFAULT_COMPANY_SETTINGS }, users: {} };
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<WarehouseSettings>;
+    return {
+      company: { ...DEFAULT_COMPANY_SETTINGS, ...(parsed.company ?? {}) },
+      users: parsed.users && typeof parsed.users === 'object' && !Array.isArray(parsed.users)
+        ? parsed.users
+        : {},
+    };
+  } catch {
+    return { company: { ...DEFAULT_COMPANY_SETTINGS }, users: {} };
+  }
+}
+
+export async function saveCompanySettings(
+  updates: Partial<CompanySettings>,
+): Promise<CompanySettings> {
+  const settings = await getWarehouseSettings();
+  const company = { ...settings.company, ...updates };
+  await AsyncStorage.setItem(
+    STORAGE_KEYS.SETTINGS,
+    JSON.stringify({ ...settings, company }),
+  );
+  return company;
+}
+
+export async function getUserSettings(userId: string): Promise<UserSettings> {
+  if (!userId.trim()) throw new Error('معرّف المستخدم مطلوب');
+  const settings = await getWarehouseSettings();
+  return { ...DEFAULT_USER_SETTINGS, ...(settings.users[userId] ?? {}) };
+}
+
+export async function saveUserSettings(
+  userId: string,
+  updates: Partial<UserSettings>,
+): Promise<UserSettings> {
+  if (!userId.trim()) throw new Error('معرّف المستخدم مطلوب');
+  const settings = await getWarehouseSettings();
+  const user = {
+    ...DEFAULT_USER_SETTINGS,
+    ...(settings.users[userId] ?? {}),
+    ...updates,
+  };
+  await AsyncStorage.setItem(
+    STORAGE_KEYS.SETTINGS,
+    JSON.stringify({
+      ...settings,
+      users: { ...settings.users, [userId]: user },
+    }),
+  );
+  return user;
+}
 
 const createId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -197,6 +276,8 @@ function movementRows(movements: Movement[], items: Item[]) {
     quantity: movement.quantity,
     notes: movement.notes,
     type: movement.type,
+    performedBy: movement.performedBy,
+    signatureSnapshot: movement.signatureSnapshot,
   }));
 }
 

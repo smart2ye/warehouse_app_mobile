@@ -21,6 +21,10 @@ import {
   getIncomingSummary,
   getInventorySummary,
   getItems,
+  getWarehouseSettings,
+  getUserSettings,
+  saveCompanySettings,
+  saveUserSettings,
   getMovementHistorySummary,
 } from './warehouse-storage';
 
@@ -125,5 +129,104 @@ describe('warehouse storage', () => {
 
     expect(summary.totalQuantity).toBe(4);
     expect(summary.movements).toHaveLength(1);
+  });
+
+  it('saves company settings without changing inventory data', async () => {
+    const category = await addCategory({ name: 'ثابتة', description: '' });
+    const item = await addItem({
+      name: 'صنف محفوظ',
+      description: '',
+      categoryId: category.id,
+      currentQuantity: 8,
+    });
+
+    await saveCompanySettings({
+      name: 'مستودع التجربة',
+      phone: '777000000',
+      address: 'اليمن',
+    });
+
+    const settings = await getWarehouseSettings();
+    expect(settings.company.name).toBe('مستودع التجربة');
+    expect(settings.company.phone).toBe('777000000');
+    expect((await getItems())[0]).toMatchObject({
+      id: item.id,
+      currentQuantity: 8,
+    });
+  });
+
+  it('keeps the movement signature snapshot even after user settings change', async () => {
+    const category = await addCategory({ name: 'اختبار التوقيع', description: '' });
+    const item = await addItem({
+      name: 'صنف التوقيع',
+      description: '',
+      categoryId: category.id,
+      currentQuantity: 0,
+    });
+
+    await saveUserSettings('user-1', {
+      displayName: 'الاسم الأول',
+      signatureData: 'signature-original',
+    });
+
+    const movement = await addMovement({
+      type: 'incoming',
+      itemId: item.id,
+      quantity: 2,
+      notes: '',
+      date: new Date('2026-12-25T09:00:00'),
+      performedBy: { userId: 'user-1', displayName: 'الاسم الأول' },
+      signatureSnapshot: 'signature-original',
+    });
+
+    await saveUserSettings('user-1', {
+      displayName: 'اسم جديد',
+      signatureData: 'signature-updated',
+    });
+
+    const history = await getMovementHistorySummary();
+    const savedMovement = history.movements.find(entry => entry.id === movement.id);
+
+    expect(savedMovement?.performedBy).toEqual({
+      userId: 'user-1',
+      displayName: 'الاسم الأول',
+    });
+    expect(savedMovement?.signatureSnapshot).toBe('signature-original');
+
+    const incoming = await getIncomingSummary();
+    expect(incoming.movements).toHaveLength(1);
+    expect(incoming.movements[0]).toMatchObject({
+      itemName: 'صنف التوقيع',
+      performedBy: {
+        userId: 'user-1',
+        displayName: 'الاسم الأول',
+      },
+      signatureSnapshot: 'signature-original',
+    });
+
+    expect(await getUserSettings('user-1')).toEqual({
+      displayName: 'اسم جديد',
+      signatureData: 'signature-updated',
+    });
+  });
+
+  it('keeps each user signature separate and persistent', async () => {
+    await saveUserSettings('user-1', {
+      displayName: 'المستخدم الأول',
+      signatureData: 'signature-one',
+    });
+    await saveUserSettings('user-2', {
+      displayName: 'المستخدم الثاني',
+      signatureData: 'signature-two',
+    });
+
+    expect(await getUserSettings('user-1')).toEqual({
+      displayName: 'المستخدم الأول',
+      signatureData: 'signature-one',
+    });
+    expect(await getUserSettings('user-2')).toEqual({
+      displayName: 'المستخدم الثاني',
+      signatureData: 'signature-two',
+    });
   });
 });

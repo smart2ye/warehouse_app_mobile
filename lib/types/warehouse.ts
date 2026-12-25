@@ -31,6 +31,13 @@ export interface Movement {
   customerName?: string;
   invoiceNumber?: string;
   notes?: string;
+  /** المستخدم الذي اعتمد الحركة وقت تسجيلها. */
+  performedBy?: {
+    userId: string;
+    displayName: string;
+  };
+  /** نسخة ثابتة من التوقيع وقت اعتماد الحركة. */
+  signatureSnapshot?: string | null;
   date: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -73,3 +80,25 @@ export interface MovementHistorySummary {
 export type Transaction = Movement;
 export type Customer = never;
 export type Supplier = never;
+
+
+/** بيانات المنشأة المستخدمة في المستندات والتقارير. */
+export interface CompanySettings {
+  name: string;
+  logoUri: string | null;
+  phone: string;
+  email: string;
+  address: string;
+}
+
+/** إعدادات المستخدم الشخصية، ومنها التوقيع المحفوظ. */
+export interface UserSettings {
+  displayName: string;
+  signatureData: string | null;
+}
+
+/** إعدادات محلية مستقلة عن بيانات المخزون والحركات. */
+export interface WarehouseSettings {
+  company: CompanySettings;
+  users: Record<string, UserSettings>;
+}

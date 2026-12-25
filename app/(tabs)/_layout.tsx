@@ -62,6 +62,13 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <IconSymbol size={25} name="tag.fill" color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'حسابي',
+          tabBarIcon: ({ color }) => <IconSymbol size={25} name="person.crop.circle.fill" color={color} />,
+        }}
+      />
       <Tabs.Screen name="add-item" options={{ href: null }} />
       <Tabs.Screen name="add-movement" options={{ href: null }} />
     </Tabs>

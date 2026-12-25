@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import * as Auth from '@/lib/_core/auth';
+import { getUserSettings } from '@/lib/storage/warehouse-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Alert, FlatList, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -62,6 +64,29 @@ export default function AddMovementScreen() {
 
     setSaving(true);
     try {
+      const user = await Auth.getUserInfo();
+      if (!user) {
+        Alert.alert('يلزم تسجيل الدخول', 'سجّل الدخول أولاً قبل اعتماد حركة المخزون.');
+        return;
+      }
+
+      const userId = String(user.id);
+      const userSettings = await getUserSettings(userId);
+      const displayName = userSettings?.displayName?.trim();
+      const signatureSnapshot = userSettings?.signatureData;
+
+      if (!displayName || !signatureSnapshot) {
+        Alert.alert(
+          'أكمل بيانات حسابك',
+          'احفظ اسم العرض وارسم توقيعك من تبويب «حسابي» قبل تسجيل حركة المخزون.',
+          [
+            { text: 'إلغاء', style: 'cancel' },
+            { text: 'فتح حسابي', onPress: () => router.push('/(tabs)/profile') },
+          ]
+        );
+        return;
+      }
+
       await addMovements(lines.map(line => ({
         type,
         itemId: line.itemId,
@@ -70,6 +95,8 @@ export default function AddMovementScreen() {
         customerName: customerName.trim(),
         invoiceNumber: invoiceNumber.trim(),
         date: movementDate,
+        performedBy: { userId, displayName },
+        signatureSnapshot,
       })));
       setType('incoming');
       setLines([newLine()]);
