@@ -2,8 +2,8 @@
 import "./scripts/load-env.js";
 import type { ExpoConfig } from "expo/config";
 
-// Keep the native bundle identifier independent from URL deep-link schemes.
-const bundleId = "space.manus.warehouse_app_mobile.t20260104122419";
+// Use one stable application identifier across iOS and Android.
+const bundleId = "com.smart2ye.warehouse";
 
 const env = {
   // App branding - update these values directly (do not use env vars)
